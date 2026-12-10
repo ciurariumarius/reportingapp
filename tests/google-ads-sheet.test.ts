@@ -81,6 +81,9 @@ describe("Google Ads Sheet connector", () => {
     expect(result.report?.kpis.conversionValue).toBe(800);
     expect(result.report?.campaigns[0].campaign_name).toBe("Search");
     expect(result.report?.conversions[0].conversion_action_name).toBe("Lead form");
+    expect(result.report?.dailyConversions).toEqual([
+      { date: "2026-07-01", name: "Lead form", value: 4 }
+    ]);
     expect(result.report?.devices[0].device).toBe("Mobile");
     expect(result.report?.locations[0].location).toBe("Cluj");
     expect(result.report?.locations[0].location_name).toBe("Cluj");

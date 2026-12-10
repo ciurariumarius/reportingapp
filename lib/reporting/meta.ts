@@ -712,12 +712,29 @@ export async function fetchMetaReport(
     );
     const kpiRows = daily.length ? daily : campaigns;
     const totalSpend = rowSpend(kpiRows);
+    const dailyConversions = dailyRows.flatMap((row) => {
+      if (!row.date_start) return [];
+
+      return [...metricByAction(reportableActionMetrics(row)).entries()]
+        .filter(([actionType, value]) =>
+          value > 0 && isPrimaryMetaAction(actionType, reportType, {
+            actionName: formatActionName(actionType, customConversionNames),
+            primaryConversionRules
+          })
+        )
+        .map(([actionType, value]) => ({
+          date: row.date_start as string,
+          name: formatActionName(actionType, customConversionNames),
+          value: round(value, 2)
+        }));
+    });
 
     return {
       state: readyState,
       report: {
         kpis: buildKpis(kpiRows, reportType),
         daily,
+        dailyConversions,
         campaigns,
         actions: buildActionRows(
           actionRows.length ? actionRows : dailyRows,

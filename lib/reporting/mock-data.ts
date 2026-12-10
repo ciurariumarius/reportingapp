@@ -339,6 +339,10 @@ export function googleAdsReport(client: ClientConfig, range: DateRange) {
     report: {
       kpis,
       daily,
+      dailyConversions: daily.flatMap((row) => [
+        { date: String(row.date), name: "Lead form submit", value: round(Number(row.conversions) * 0.6, 2) },
+        { date: String(row.date), name: "Phone click", value: round(Number(row.conversions) * 0.4, 2) }
+      ]),
       campaigns,
       conversions: conversionsBreakdown,
       devices,
@@ -433,6 +437,10 @@ export function ga4Report(client: ClientConfig, range: DateRange) {
     report: {
       kpis,
       daily,
+      dailyConversions: daily.flatMap((row) => [
+        { date: String(row.date), name: "generate_lead", value: round(Number(row.key_events) * 0.6, 2) },
+        { date: String(row.date), name: "contact_click", value: round(Number(row.key_events) * 0.4, 2) }
+      ]),
       channels,
       events,
       landingPages
@@ -558,6 +566,11 @@ export function metaReport(client: ClientConfig, range: DateRange) {
     report: {
       kpis,
       daily,
+      dailyConversions: daily.map((row) => ({
+        date: String(row.date),
+        name: "Lead",
+        value: Number(row.leads)
+      })),
       campaigns,
       actions,
       attributionWindow: "1d_click"

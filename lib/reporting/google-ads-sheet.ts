@@ -455,6 +455,13 @@ export async function fetchGoogleAdsSheetReport(
       report: {
         kpis: buildKpis(daily),
         daily,
+        dailyConversions: conversionRows
+          .filter((row) => row.date && row.conversion_action_name && parseNumber(row.conversions) > 0)
+          .map((row) => ({
+            date: row.date,
+            name: row.conversion_action_name,
+            value: parseNumber(row.conversions)
+          })),
         campaigns: mapCampaigns(campaignRows),
         conversions: mapConversions(conversionRows),
         devices: mapBreakdown(deviceRows, "device"),

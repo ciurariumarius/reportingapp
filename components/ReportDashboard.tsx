@@ -19,7 +19,7 @@ import {
   Globe2,
   LineChart as LineChartIcon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   getDefaultDateRange,
   getPreviousEquivalentDateRange,
@@ -32,6 +32,7 @@ import {
   metaActionCategory,
   type MetaActionCategory
 } from "@/lib/reporting/presentation";
+import { buildMetricTimeline, type TimelineMetric } from "@/lib/reporting/metric-timeline";
 import type {
   AutomatedInsight,
   ReportResponse,
@@ -126,6 +127,14 @@ const ro = {
   ga4Role: "Validare trafic",
   ga4Interpretation: "Arată comportamentul pe site după ce utilizatorii ajung din campanii.",
   mainChartTitle: "Evoluția conversiilor și a traficului",
+  timelineHint: "Alege cel mult două metrici pentru a vedea evoluția lor zilnică.",
+  timelineTrafficGroup: "Trafic",
+  timelineCostGroup: "Cost",
+  timelineConversionsGroup: "Conversii",
+  timelineAttribution: "Valorile din Google Ads, Meta și GA4 pot diferi din cauza atribuirii.",
+  timelineCost: "Cost total",
+  timelineActions: "Acțiuni platforme",
+  timelineSessions: "Sesiuni GA4",
   observations: "Concluzii comparație",
   optimizeNext: "Ce optimizăm mai departe",
   finalConclusion: "Concluzie",
@@ -277,6 +286,14 @@ const en: typeof ro = {
   ga4Role: "Traffic validation",
   ga4Interpretation: "Shows how users behave after arriving from campaigns.",
   mainChartTitle: "Conversions and traffic trend",
+  timelineHint: "Select up to two metrics to view their daily trend.",
+  timelineTrafficGroup: "Traffic",
+  timelineCostGroup: "Cost",
+  timelineConversionsGroup: "Conversions",
+  timelineAttribution: "Google Ads, Meta, and GA4 figures can differ because of attribution.",
+  timelineCost: "Total cost",
+  timelineActions: "Platform actions",
+  timelineSessions: "GA4 sessions",
   observations: "Comparison conclusions",
   optimizeNext: "What we optimize next",
   finalConclusion: "Conclusion",
@@ -548,6 +565,8 @@ export function ReportDashboard({
           </div>
         ) : null}
 
+        {report ? <OwnerTimelineChart copy={copy} report={report} /> : null}
+
         {report ? <OwnerKpiCards copy={copy} report={report} /> : null}
 
         {report ? (
@@ -561,8 +580,6 @@ export function ReportDashboard({
         ) : null}
 
         {report ? <ChannelComparisonSection copy={copy} report={report} /> : null}
-
-        {report ? <OwnerTrendChart copy={copy} report={report} /> : null}
 
         {report?.comparison ? <ObservationsSection copy={copy} report={report} /> : null}
 
@@ -1158,49 +1175,174 @@ function ChannelComparisonSection({
   );
 }
 
-function OwnerTrendChart({ copy, report }: { copy: typeof ro; report: ReportResponse }) {
-  const rows = ownerTrendRows(report);
+function OwnerTimelineChart({ copy, report }: { copy: typeof ro; report: ReportResponse }) {
+  const { rows, metrics } = useMemo(
+    () => buildMetricTimeline(report, report.client.locale),
+    [report]
+  );
+  const [selectedIds, setSelectedIds] = useState<string[]>([
+    "ga4_sessions",
+    "ga4_conversions"
+  ]);
+  const [activeGroup, setActiveGroup] = useState<TimelineMetric["group"]>("traffic");
+  const availableIds = new Set(metrics.map((metric) => metric.id));
+  const selected = selectedIds.filter((id) => availableIds.has(id));
+  if (!selected.length && metrics.length) {
+    selected.push(metrics.find((metric) => metric.group === "traffic")?.id ?? metrics[0].id);
+    const conversion = metrics.find((metric) => metric.group === "conversions");
+    if (conversion && conversion.id !== selected[0]) selected.push(conversion.id);
+  }
+  const visibleMetrics = selected.map((id) => metrics.find((metric) => metric.id === id)!);
+  const groupLabels = {
+    traffic: copy.timelineTrafficGroup,
+    cost: copy.timelineCostGroup,
+    conversions: copy.timelineConversionsGroup
+  };
+  const sourceLabels = {
+    googleAds: copy.googleAds,
+    meta: copy.meta,
+    ga4: copy.ga4,
+    total: copy.total
+  };
 
-  if (!rows.length) {
+  function toggleMetric(id: string) {
+    setSelectedIds((current) => {
+      const valid = current.filter((entry) => availableIds.has(entry));
+      if (valid.includes(id)) return valid.length > 1 ? valid.filter((entry) => entry !== id) : valid;
+      return [...valid.slice(-1), id];
+    });
+  }
+
+  if (!rows.length || !metrics.length) {
     return null;
   }
 
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-soft">
       <h2 className="text-lg font-semibold text-slate-950">{copy.mainChartTitle}</h2>
-      <div className="mt-4">
-        <ResponsiveContainer height={300} width="100%">
-          <LineChart data={rows}>
-            <CartesianGrid stroke="#e2e8f0" />
+      <p className="mt-1 text-sm text-slate-500">{copy.timelineHint}</p>
+      <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-slate-700">
+        {visibleMetrics.map((metric, index) => (
+          <span className="inline-flex items-center gap-2" key={metric.id}>
+            <span className={`h-2.5 w-2.5 rounded-full ${index === 0 ? "bg-[#1c435e]" : "bg-[#0f766e]"}`} />
+            {metric.label}
+          </span>
+        ))}
+      </div>
+      <div className="mt-3 h-72 sm:h-80" role="img" aria-label={`${copy.mainChartTitle}: ${visibleMetrics.map((metric) => metric.label).join(", ")}`}>
+        <ResponsiveContainer height="100%" width="100%">
+          <LineChart data={rows} margin={{ left: 0, right: 8 }}>
+            <CartesianGrid stroke="#e8eef2" vertical={false} />
             <XAxis
               dataKey="date"
               minTickGap={24}
+              tickLine={false}
               tickFormatter={(date) => formatShortDate(String(date), report.client.locale)}
             />
-            <YAxis yAxisId="traffic" />
-            <YAxis orientation="right" yAxisId="conversions" />
+            {visibleMetrics.map((metric, index) => (
+              <YAxis
+                key={metric.id}
+                allowDecimals={metric.unit === "currency"}
+                axisLine={false}
+                orientation={index === 0 ? "left" : "right"}
+                tickLine={false}
+                tickFormatter={(value) =>
+                  formatTimelineAxisNumber(Number(value), report.client.locale)
+                }
+                width={52}
+                yAxisId={metric.id}
+              />
+            ))}
             <Tooltip
+              formatter={(value, name, item) => [
+                metrics.find((metric) => metric.id === item.dataKey)?.unit === "currency"
+                  ? formatTimelineCurrency(
+                      Number(value),
+                      report.client.currency,
+                      report.client.locale
+                    )
+                  : formatTimelineNumber(Number(value), report.client.locale),
+                name
+              ]}
               labelFormatter={(date) =>
                 formatFriendlyDate(String(date), report.client.locale)
               }
             />
-            <Legend />
-            <Line
-              dataKey="website_sessions"
-              name={copy.websiteTotalTraffic}
-              stroke="#1c435e"
-              strokeWidth={2}
-              yAxisId="traffic"
-            />
-            <Line
-              dataKey="platform_conversions"
-              name={copy.conversionActions}
-              stroke="#0f766e"
-              strokeWidth={2}
-              yAxisId="conversions"
-            />
+            {visibleMetrics.map((metric, index) => (
+              <Line
+                key={metric.id}
+                activeDot={{ r: 5 }}
+                connectNulls={false}
+                dataKey={metric.id}
+                dot={rows.length === 1 ? { r: 4 } : false}
+                name={metric.label}
+                stroke={index === 0 ? "#1c435e" : "#0f766e"}
+                strokeWidth={2.5}
+                type="monotone"
+                yAxisId={metric.id}
+              />
+            ))}
           </LineChart>
         </ResponsiveContainer>
+      </div>
+      <div className="mt-5 border-t border-slate-200 pt-4">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label={copy.mainChartTitle}>
+          {(["traffic", "cost", "conversions"] as const).map((group) => (
+            <button
+              key={group}
+              type="button"
+              id={`timeline-tab-${group}`}
+              role="tab"
+              aria-controls="timeline-metrics-panel"
+              aria-selected={activeGroup === group}
+              onClick={() => setActiveGroup(group)}
+              className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors focus-ring ${activeGroup === group ? "bg-[#1c435e] text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+            >
+              {groupLabels[group]}
+            </button>
+          ))}
+        </div>
+        <div
+          id="timeline-metrics-panel"
+          aria-labelledby={`timeline-tab-${activeGroup}`}
+          className="mt-4 max-h-64 space-y-3 overflow-y-auto"
+          role="tabpanel"
+        >
+          {(["total", "ga4", "googleAds", "meta"] as const).map((source) => {
+            const options = metrics.filter((metric) => metric.group === activeGroup && metric.source === source);
+            if (!options.length) return null;
+            return (
+              <div key={source}>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{sourceLabels[source]}</p>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                  {options.map((metric) => {
+                    const selectedIndex = selected.indexOf(metric.id);
+                    return (
+                      <button
+                        key={metric.id}
+                        type="button"
+                        aria-pressed={selectedIndex !== -1}
+                        onClick={() => toggleMetric(metric.id)}
+                        className={`rounded-md border p-3 text-left transition-colors focus-ring ${selectedIndex !== -1 ? "border-[#1c435e] bg-[#eef5f7]" : "border-slate-200 bg-slate-50 hover:border-slate-400"}`}
+                      >
+                        <span className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                          {selectedIndex !== -1 ? <span className={`h-2 w-2 shrink-0 rounded-full ${selectedIndex === 0 ? "bg-[#1c435e]" : "bg-[#0f766e]"}`} /> : null}
+                          {metric.label}
+                        </span>
+                        <span className="mt-1 block text-lg font-semibold text-slate-950">
+                          {metric.unit === "currency"
+                            ? formatTimelineCurrency(metric.total, report.client.currency, report.client.locale)
+                            : formatTimelineNumber(metric.total, report.client.locale)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <p className="mt-3 text-xs text-slate-500">{copy.timelineAttribution}</p>
       </div>
     </section>
   );
@@ -1858,55 +2000,6 @@ function channelComparisonRows(report: ReportResponse, copy: typeof ro) {
   ];
 }
 
-function ownerTrendRows(report: ReportResponse) {
-  const rows = new Map<
-    string,
-    {
-      date: string;
-      platform_conversions: number;
-      website_sessions: number;
-    }
-  >();
-
-  function ensure(date: string) {
-    const existing = rows.get(date);
-    if (existing) return existing;
-
-    const created = {
-      date,
-      platform_conversions: 0,
-      website_sessions: 0
-    };
-    rows.set(date, created);
-    return created;
-  }
-
-  for (const row of report.googleAds?.daily ?? []) {
-    const date = String(row.date ?? "");
-    if (!date) continue;
-    ensure(date).platform_conversions += Number(row.conversions ?? 0);
-  }
-
-  for (const row of report.meta?.daily ?? []) {
-    const date = String(row.date ?? "");
-    if (!date) continue;
-    ensure(date).platform_conversions += Number(row.leads ?? 0);
-  }
-
-  for (const row of report.ga4?.daily ?? []) {
-    const date = String(row.date ?? "");
-    if (!date) continue;
-    ensure(date).website_sessions += Number(row.sessions ?? 0);
-  }
-
-  return [...rows.values()]
-    .map((row) => ({
-      ...row,
-      platform_conversions: Math.round(row.platform_conversions * 10) / 10
-    }))
-    .sort((first, second) => first.date.localeCompare(second.date));
-}
-
 function ownerConclusion(report: ReportResponse) {
   const currency = report.client.currency;
   const paid = report.ownerOverview.paid;
@@ -2036,6 +2129,32 @@ function formatCurrencyPrecise(value: number, currency: string) {
     currency,
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
+  }).format(value);
+}
+
+function formatTimelineNumber(value: number, locale: "ro" | "en") {
+  return new Intl.NumberFormat(locale === "en" ? "en-GB" : "ro-RO", {
+    maximumFractionDigits: 2
+  }).format(value);
+}
+
+function formatTimelineCurrency(
+  value: number,
+  currency: string,
+  locale: "ro" | "en"
+) {
+  return new Intl.NumberFormat(locale === "en" ? "en-GB" : "ro-RO", {
+    style: "currency",
+    currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(value);
+}
+
+function formatTimelineAxisNumber(value: number, locale: "ro" | "en") {
+  return new Intl.NumberFormat(locale === "en" ? "en-GB" : "ro-RO", {
+    notation: "compact",
+    maximumFractionDigits: 1
   }).format(value);
 }
 

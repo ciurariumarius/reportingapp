@@ -79,6 +79,22 @@ function calcEngagementRate(engagedSessions: number, sessions: number) {
   return sessions ? round((engagedSessions / sessions) * 100) : 0;
 }
 
+function optionalWithin<T>(promise: Promise<T>, timeoutMs: number): Promise<T | null> {
+  return new Promise((resolve) => {
+    const timeout = setTimeout(() => resolve(null), timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timeout);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timeout);
+        resolve(null);
+      }
+    );
+  });
+}
+
 function safeMessage(error: unknown) {
   if (error instanceof Error && error.message) {
     if (/permission|denied|credentials|auth|unauthenticated/i.test(error.message)) {
@@ -111,7 +127,7 @@ export async function fetchGa4Report(
   const dateRanges = [{ startDate: range.startDate, endDate: range.endDate }];
 
   try {
-    const [overviewResponse, dailyResponse, channelsResponse, eventsResponse, landingResponse] =
+    const [overviewResponse, dailyResponse, channelsResponse, eventsResponse, landingResponse, dailyEventsResponse] =
       await Promise.all([
         analyticsClient.runReport({
           property,
@@ -172,7 +188,15 @@ export async function fetchGa4Report(
           ],
           limit: 20,
           orderBys: [{ metric: { metricName: "sessions" }, desc: true }]
-        })
+        }),
+        optionalWithin(analyticsClient.runReport({
+          property,
+          dateRanges,
+          dimensions: [{ name: "date" }, { name: "eventName" }],
+          metrics: [{ name: "keyEvents" }],
+          limit: 10000,
+          orderBys: [{ dimension: { dimensionName: "date" } }]
+        }), 4000)
       ]);
 
     const overviewRow = overviewResponse[0].rows?.[0];
@@ -199,6 +223,17 @@ export async function fetchGa4Report(
         key_events: metric(row, 5),
         revenue: round(metric(row, 6))
       })) ?? [];
+
+    const dailyEvents = dailyEventsResponse?.[0];
+    const dailyConversions = dailyEvents && Number(dailyEvents.rowCount ?? 0) <= (dailyEvents.rows?.length ?? 0)
+      ? dailyEvents.rows
+        ?.map((row) => ({
+          date: formatGaDate(dimension(row, 0)),
+          name: dimension(row, 1),
+          value: metric(row, 0)
+        }))
+        .filter((row) => row.date && row.name && row.value > 0) ?? []
+      : [];
 
     const channels =
       channelsResponse[0].rows?.map((row) => ({
@@ -239,6 +274,7 @@ export async function fetchGa4Report(
       report: {
         kpis,
         daily,
+        dailyConversions,
         channels,
         events,
         landingPages

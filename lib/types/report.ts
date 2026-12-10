@@ -118,9 +118,16 @@ export type AutomatedInsights = {
   nextActions: AutomatedInsight[];
 };
 
+export type DailyConversion = {
+  date: string;
+  name: string;
+  value: number;
+};
+
 export type GoogleAdsReport = {
   kpis: PlatformKpis;
   daily: Array<Record<string, string | number>>;
+  dailyConversions?: DailyConversion[];
   campaigns: Array<Record<string, string | number>>;
   conversions: Array<Record<string, string | number>>;
   devices: Array<Record<string, string | number>>;
@@ -130,6 +137,7 @@ export type GoogleAdsReport = {
 export type Ga4Report = {
   kpis: PlatformKpis;
   daily: Array<Record<string, string | number>>;
+  dailyConversions?: DailyConversion[];
   channels: Array<Record<string, string | number>>;
   events: Array<Record<string, string | number>>;
   landingPages: Array<Record<string, string | number>>;
@@ -138,6 +146,7 @@ export type Ga4Report = {
 export type MetaReport = {
   kpis: PlatformKpis;
   daily: Array<Record<string, string | number>>;
+  dailyConversions?: DailyConversion[];
   campaigns: Array<Record<string, string | number>>;
   actions: Array<Record<string, string | number>>;
   attributionWindow?: string;
